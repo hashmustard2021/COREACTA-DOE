@@ -20,6 +20,9 @@ django-dev.log
 django-dev.*.log
 *.tsbuildinfo
 
+# Local Google OAuth credentials downloaded from Google Cloud Console.
+client_secret_*.json
+
 __pycache__/
 *.py[cod]
 db.sqlite3
