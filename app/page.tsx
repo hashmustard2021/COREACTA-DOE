@@ -52,6 +52,18 @@ type ApiResponse<T> = {
   message: string;
 };
 
+class ApiRequestError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
+const SESSION_EXPIRED_EVENT = "coreacta:session-expired";
+
 const FACTOR_KEYS = "ABCD";
 
 function buildGuidedWizardSteps(factorCount: number) {
@@ -671,6 +683,31 @@ function getCookie(name: string) {
 
 let csrfTokenCache = "";
 
+function shouldNotifySessionExpired(path: string) {
+  return !["/api/auth/me/", "/api/auth/login/"].includes(path);
+}
+
+function notifySessionExpired(path: string, message: string) {
+  if (typeof window === "undefined" || !shouldNotifySessionExpired(path)) return;
+  window.dispatchEvent(
+    new CustomEvent(SESSION_EXPIRED_EVENT, {
+      detail: { message },
+    }),
+  );
+}
+
+function userFacingErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiRequestError && error.status === 401) {
+    return "로그인 시간이 만료됐어요. 다시 로그인해 주세요.";
+  }
+  if (error instanceof Error) {
+    return error.message === "Session expired. Please log in again."
+      ? "로그인 시간이 만료됐어요. 다시 로그인해 주세요."
+      : error.message;
+  }
+  return fallback;
+}
+
 async function ensureCsrfToken(forceRefresh = false) {
   const cookieToken = getCookie("csrftoken");
   if (cookieToken && !forceRefresh) {
@@ -744,7 +781,11 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok || !body.success) {
-    throw new Error(body.message || `API request failed: ${response.status}`);
+    const message = body.message || `API request failed: ${response.status}`;
+    if (response.status === 401) {
+      notifySessionExpired(path, message);
+    }
+    throw new ApiRequestError(message, response.status);
   }
 
   return body.data as T;
@@ -1215,6 +1256,56 @@ export default function Home() {
   const firstRecommendationRef = useRef<HTMLElement | null>(null);
   const yieldInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
+  const clearAuthenticatedState = useCallback(
+    (notice?: { kind: "error" | "status"; message: string }) => {
+      forgetWorkspaceProject();
+      csrfTokenCache = "";
+      setCurrentUser(null);
+      setProject(null);
+      setProjectName("New experiment");
+      setProjectSlogan("감이 아니라 근거로 실험하세요.");
+      setExperimentIntent("");
+      setResponseName("Result");
+      setProjectGoal("maximize");
+      setFactors(defaultFactors);
+      setFactorPresetSelections(initialFactorPresetSelections);
+      setManualEnglishNameEdits({});
+      setFactorErrors({});
+      setIsIntroComplete(false);
+      setIntroStep(0);
+      setHasAutoOpenedGoalEntry(false);
+      setIsSetupStarted(false);
+      setWizardStep(0);
+      setDesignRuns([]);
+      setYields({});
+      setYieldErrors({});
+      setReport(null);
+      setResultHistory([]);
+      setExpandedHistoryRuns({});
+      setProjectList([]);
+      setSurfaceData(null);
+      setSurfaceMessage("예측 그래프 갱신를 눌러 contour plot을 생성하세요.");
+      setTourStep(0);
+      setIsHistoryPanelOpen(false);
+      setIsFeedbackOpen(false);
+      setFeedbackMessage("");
+      setFeedbackAttachment(null);
+      setIsFeedbackSubmitting(false);
+      setIsAuthChecked(true);
+      if (notice?.kind === "error") {
+        setErrorText(notice.message);
+        setStatusText("");
+      } else if (notice?.kind === "status") {
+        setStatusText(notice.message);
+        setErrorText("");
+      } else {
+        setErrorText("");
+        setStatusText("");
+      }
+    },
+    [],
+  );
+
   const factorCount = factors.length;
   const guidedWizardSteps = useMemo(() => buildGuidedWizardSteps(factorCount), [factorCount]);
   const wizardLastStep = guidedWizardSteps.length - 1;
@@ -1470,9 +1561,28 @@ export default function Home() {
     try {
       setProjectList(await apiRequest<ProjectListItem[]>("/api/projects/"));
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "Failed to load projects.");
+      setErrorText(userFacingErrorMessage(error, "Failed to load projects."));
     }
   }, []);
+
+  useEffect(() => {
+    function handleSessionExpired(event: Event) {
+      const message =
+        event instanceof CustomEvent && typeof event.detail?.message === "string"
+          ? event.detail.message
+          : "로그인 시간이 만료됐어요. 다시 로그인해 주세요.";
+      clearAuthenticatedState({
+        kind: "error",
+        message:
+          message === "Session expired. Please log in again."
+            ? "로그인 시간이 만료됐어요. 다시 로그인해 주세요."
+            : message,
+      });
+    }
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, [clearAuthenticatedState]);
 
   const initializeAuth = useCallback(async () => {
     try {
@@ -1576,7 +1686,7 @@ export default function Home() {
       setStatusText(`${user.username}님으로 로그인했어요.`);
       await loadProjects();
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 로그인할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 로그인할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -1612,7 +1722,7 @@ export default function Home() {
       setIsFeedbackOpen(false);
       setStatusText("의견을 보내주셔서 감사합니다.");
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 의견을 보낼 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 의견을 보낼 수 있어요."));
     } finally {
       setIsFeedbackSubmitting(false);
     }
@@ -1642,31 +1752,9 @@ export default function Home() {
 
     try {
       await apiRequest<Record<string, never>>("/api/auth/logout/", { method: "POST" });
-      forgetWorkspaceProject();
-      setCurrentUser(null);
-      setProject(null);
-      setProjectName("New experiment");
-      setProjectSlogan("감이 아니라 근거로 실험하세요.");
-      setResponseName("Result");
-      setProjectGoal("maximize");
-      setFactors(defaultFactors);
-      setFactorPresetSelections(initialFactorPresetSelections);
-      setManualEnglishNameEdits({});
-      setFactorErrors({});
-      setIsIntroComplete(false);
-      setHasAutoOpenedGoalEntry(false);
-      setIsSetupStarted(false);
-      setDesignRuns([]);
-      setYields({});
-      setYieldErrors({});
-      setReport(null);
-      setResultHistory([]);
-      setExpandedHistoryRuns({});
-      setProjectList([]);
-      setSurfaceData(null);
-      setStatusText("로그아웃했어요.");
+      clearAuthenticatedState({ kind: "status", message: "로그아웃했어요." });
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 로그아웃할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 로그아웃할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2000,7 +2088,7 @@ export default function Home() {
       setStatusText("실험표를 만들었어요.");
       void loadProjects();
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 실험표를 만들 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 실험표를 만들 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2029,7 +2117,7 @@ export default function Home() {
       setStatusText("프로젝트를 저장했어요.");
       void loadProjects();
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 프로젝트를 저장할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 프로젝트를 저장할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2050,7 +2138,7 @@ export default function Home() {
       await handleLoadProject(duplicated.project_id);
       setStatusText("프로젝트를 복제했어요.");
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 프로젝트를 복제할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 프로젝트를 복제할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2176,7 +2264,7 @@ export default function Home() {
       setStatusText("프로젝트를 삭제했어요.");
       await loadProjects();
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 프로젝트를 삭제할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 프로젝트를 삭제할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2226,7 +2314,7 @@ export default function Home() {
       setStatusText(`실험 결과 ${filledRuns.length}개를 저장했어요.`);
       void loadProjects();
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 실험 결과를 저장할 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 실험 결과를 저장할 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2243,7 +2331,7 @@ export default function Home() {
       setStatusText("분석 결과를 불러왔어요.");
       void trackAnalyticsEvent("report_viewed", project.id);
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 분석 결과를 볼 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 분석 결과를 볼 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2272,7 +2360,10 @@ export default function Home() {
           const body = (await response.json()) as Partial<ApiResponse<null>>;
           message = body.message || message;
         }
-        throw new Error(message);
+        if (response.status === 401) {
+          notifySessionExpired(`/api/projects/${project.id}/design.csv/`, message);
+        }
+        throw new ApiRequestError(message, response.status);
       }
 
       const blob = await response.blob();
@@ -2286,7 +2377,7 @@ export default function Home() {
       window.URL.revokeObjectURL(url);
       setStatusText("CSV 파일을 내려받았어요.");
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 CSV 파일을 받을 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 CSV 파일을 받을 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2309,7 +2400,16 @@ export default function Home() {
       );
 
       if (!response.ok) {
-        throw new Error(`PDF download failed. HTTP ${response.status}`);
+        let message = `PDF download failed. HTTP ${response.status}`;
+        const contentType = response.headers.get("Content-Type") ?? "";
+        if (contentType.includes("application/json")) {
+          const body = (await response.json()) as Partial<ApiResponse<null>>;
+          message = body.message || message;
+        }
+        if (response.status === 401) {
+          notifySessionExpired(`/api/projects/${project.id}/report.pdf/`, message);
+        }
+        throw new ApiRequestError(message, response.status);
       }
 
       const blob = await response.blob();
@@ -2323,7 +2423,7 @@ export default function Home() {
       window.URL.revokeObjectURL(url);
       setStatusText("PDF 리포트를 내려받았어요.");
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 PDF 리포트를 받을 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 PDF 리포트를 받을 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2410,7 +2510,7 @@ export default function Home() {
       if (readRememberedWorkspaceProjectId() === projectId) {
         forgetWorkspaceProject();
       }
-      setErrorText(error instanceof Error ? error.message : "다시 시도하면 프로젝트를 열 수 있어요.");
+      setErrorText(userFacingErrorMessage(error, "다시 시도하면 프로젝트를 열 수 있어요."));
     } finally {
       setIsBusy(false);
     }
@@ -2467,7 +2567,7 @@ export default function Home() {
       setSurfaceMessage("");
       setStatusText("등고선 그래프(Contour plot)를 업데이트했어요.");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to load surface data.";
+      const message = userFacingErrorMessage(error, "Failed to load surface data.");
       setSurfaceData(null);
       setSurfaceMessage(message);
       setErrorText(message);
