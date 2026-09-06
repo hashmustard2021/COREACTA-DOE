@@ -65,6 +65,16 @@ npm run dev
 ## 환경변수
 
 `.env.example`을 기준으로 로컬 환경을 설정합니다. `.env` 파일은 Git에 커밋하지 않습니다.
+Django는 시작할 때 프로젝트 루트의 `.env`를 자동으로 읽습니다. 이미 셸에 설정된 환경변수는 `.env` 값으로 덮어쓰지 않습니다.
+
+로컬에서 Google 로그인을 계속 쓰려면 `.env`에 아래 값을 채운 뒤 Django 서버를 재시작합니다.
+
+```text
+GOOGLE_OAUTH_CLIENT_ID=...
+GOOGLE_OAUTH_CLIENT_SECRET=...
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/api/auth/google/callback/
+GOOGLE_OAUTH_SUCCESS_URL=http://localhost:3000/
+```
 
 운영 필수값:
 
