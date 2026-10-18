@@ -424,7 +424,7 @@ const factorPresetOptions: Array<{
 }> = [
   {
     id: "temperature",
-    label: "온도 / Temperature",
+    label: "온도 (Temperature)",
     description: "숫자 범위형",
     example: "예: 60-90 °C처럼 낮은 값과 높은 값을 정합니다.",
     factor: {
@@ -439,7 +439,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "time",
-    label: "시간 / Time",
+    label: "시간 (Time)",
     description: "숫자 범위형",
     example: "예: 1-4 h처럼 반응 시간을 어느 범위에서 볼지 정합니다.",
     factor: {
@@ -454,7 +454,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "concentration",
-    label: "농도 / Concentration",
+    label: "농도 (Concentration)",
     description: "숫자 범위형",
     example: "예: 0.05-0.30 M처럼 희석/농축 범위를 정합니다.",
     factor: {
@@ -469,7 +469,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "speed",
-    label: "속도 / Speed",
+    label: "속도 (Speed)",
     description: "숫자 범위형",
     example: "예: 200-800 rpm처럼 낮은 값과 높은 값을 정합니다.",
     factor: {
@@ -484,7 +484,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "solvent",
-    label: "용매 / Solvent",
+    label: "용매 (Solvent)",
     description: "선택형",
     example: "예: THF와 Toluene처럼 비교할 후보 2개를 고릅니다.",
     factor: {
@@ -499,7 +499,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "material",
-    label: "재료 / Material",
+    label: "재료 (Material)",
     description: "선택형",
     example: "예: A와 B처럼 비교할 재료 후보 2개를 고릅니다.",
     factor: {
@@ -514,7 +514,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "equipment_setting",
-    label: "장비 조건 / Equipment setting",
+    label: "장비 조건 (Equipment setting)",
     description: "선택형",
     example: "예: Low grade와 High grade처럼 장비 조건 후보 2개를 고릅니다.",
     factor: {
@@ -529,7 +529,7 @@ const factorPresetOptions: Array<{
   },
   {
     id: "custom",
-    label: "직접 입력 / Custom",
+    label: "직접 입력 (Custom)",
     description: "현재 입력값 유지",
     example: "직접 조건 이름과 값을 입력합니다.",
     factor: null,
