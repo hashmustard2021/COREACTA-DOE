@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Settings,
   Sparkles,
   Trash2,
   X,
@@ -1223,6 +1224,7 @@ export default function Home() {
   const [hasAutoOpenedGoalEntry, setHasAutoOpenedGoalEntry] = useState(false);
   const [isSetupStarted, setIsSetupStarted] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
+  const [isEditingSettings, setIsEditingSettings] = useState(false);
   const [includeCenterPoints, setIncludeCenterPoints] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [designRuns, setDesignRuns] = useState<DesignRun[]>([]);
@@ -2051,6 +2053,24 @@ export default function Home() {
     setSurfaceMessage("결과를 입력한 뒤 예측 그래프 갱신를 눌러 contour plot을 생성하세요.");
 
     try {
+      if (isEditingSettings && project) {
+        const payload = {
+          name: projectName, slogan: projectSlogan, response_name: responseName,
+          goal: projectGoal, include_center_points: includeCenterRuns,
+          run_budget: expectedRunCount, factors: factors.map(serializeFactorInput),
+        };
+        try {
+          await apiRequest(`/api/projects/${project.id}/settings/`, { method: "POST", body: JSON.stringify(payload) });
+        } catch (error) {
+          if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
+          if (!window.confirm("조건이 변경되어 기존 실험표와 측정 결과·수정 이력이 초기화됩니다. 계속할까요?")) return;
+          await apiRequest(`/api/projects/${project.id}/settings/`, { method: "POST", body: JSON.stringify({ ...payload, confirm_reset: true }) });
+        }
+        await handleLoadProject(project.id);
+        setIsEditingSettings(false);
+        setStatusText("실험 설정을 저장했어요.");
+        return;
+      }
       const createdProject = await apiRequest<Project>("/api/projects/", {
         method: "POST",
         body: JSON.stringify({
@@ -2151,6 +2171,7 @@ export default function Home() {
   }
 
   function resetProjectState() {
+    setIsEditingSettings(false);
     forgetWorkspaceProject();
     setProject(null);
     setProjectName("New experiment");
@@ -2896,7 +2917,7 @@ export default function Home() {
         </section>
       )}
 
-      {isIntroComplete && !project && (
+      {isIntroComplete && (!project || isEditingSettings) && (
       <form
         className={
           wizardStep === summaryStep
@@ -3189,6 +3210,7 @@ export default function Home() {
         </div>
 
         <div className="wizard-actions">
+          {isEditingSettings && project && <button className="secondary-button" type="button" disabled={isBusy} onClick={async () => { await handleLoadProject(project.id); setIsEditingSettings(false); }}>수정 취소</button>}
           <button className="secondary-button return-home-button" type="button" onClick={handleReturnHomeWithConfirm} disabled={isBusy}>
             첫 화면으로 이동
           </button>
@@ -3206,11 +3228,11 @@ export default function Home() {
           {wizardStep === resultNameStep && <button className="tour-target" type="button" onClick={proceedFromResultSettings}>목표 정하기</button>}
           {wizardStep === goalStep && <button className="tour-target" type="button" onClick={proceedFromGoalSettings}>프로젝트명 정하기</button>}
           {wizardStep === projectNameStep && <button className="tour-target" type="button" onClick={proceedFromProjectName}>요약 확인하기</button>}
-          {wizardStep === summaryStep && <button className="tour-target" type="submit" disabled={isBusy}><Play size={16} />{isBusy ? "실험표를 만드는 중..." : "실험표 생성하기"}</button>}
+          {wizardStep === summaryStep && <button className="tour-target" type="submit" disabled={isBusy}><Play size={16} />{isBusy ? "저장 중..." : isEditingSettings ? "설정 변경 저장하기" : "실험표 생성하기"}</button>}
         </div>
       </form>
       )}
-      {project && (
+      {project && !isEditingSettings && (
       <>
       <section className="card workspace-header-card">
         <div className="workspace-header-main">
@@ -3230,6 +3252,7 @@ export default function Home() {
             </div>
           </div>
           <div className="workspace-actions">
+            <button className="secondary-button" type="button" disabled={isBusy} onClick={() => { setIsEditingSettings(true); goToWizardStep(0); setReport(null); setSurfaceData(null); }}><Settings size={15} /> 실험 설정 수정</button>
             <button
               className="secondary-button"
               type="button"

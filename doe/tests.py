@@ -49,6 +49,42 @@ class ResponseLimitTests(APITestCase):
         self.assertEqual(clamp_response(-20, "온도"), -20)
 
 
+class ExperimentSettingsTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="settings-user")
+        self.client.force_authenticate(self.user)
+        self.payload = {
+            "name": "Settings test", "response_name": "휘도", "goal": "maximize",
+            "include_center_points": False,
+            "factors": [{"idx": 1, "factor_type": "continuous", "name_kr": "온도", "name_en": "Temperature", "unit": "C", "low": "10", "high": "20", "levels": []}],
+        }
+        response = self.client.post("/api/projects/", self.payload, format="json")
+        self.project_id = response.data["data"]["id"]
+        self.url = f"/api/projects/{self.project_id}/settings/"
+        self.client.post(f"/api/projects/{self.project_id}/design/", {}, format="json")
+        self.client.post(f"/api/projects/{self.project_id}/results/", {"run_order": 1, "response": 1548}, format="json")
+
+    def test_metadata_preserves_results_and_conditions_require_confirmation(self):
+        self.payload["goal"] = "minimize"
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 200)
+        self.assertEqual(Result.objects.get().response, 1548)
+        self.payload["factors"][0]["high"] = "30"
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 409)
+        self.assertEqual(Result.objects.count(), 1)
+        self.payload["confirm_reset"] = True
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 200)
+        self.assertEqual(Result.objects.count(), 0)
+        self.assertEqual(Factor.objects.get().high, 30)
+
+    def test_rejects_incompatible_measurement_and_other_owner(self):
+        self.payload["response_name"] = "Yield"
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 400)
+        self.assertEqual(Project.objects.get(pk=self.project_id).response_name, "휘도")
+        other = User.objects.create_user(username="other-settings-user")
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 404)
+
+
 class HealthApiTests(APITestCase):
     def test_health_api_is_public(self):
         response = self.client.get("/api/health/")

@@ -18,6 +18,7 @@ urlpatterns = [
     path("analytics/events/", views.analytics_event, name="analytics-event"),
     path("projects/<int:project_id>/", views.project_detail, name="project-detail"),
     path("projects/<int:project_id>/design/", views.create_design, name="create-design"),
+    path("projects/<int:project_id>/settings/", views.update_experiment_settings, name="update-experiment-settings"),
     path(
         "projects/<int:project_id>/duplicate/",
         views.duplicate_project,

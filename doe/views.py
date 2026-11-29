@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model, login, logout
 from django.shortcuts import redirect
 from django.utils.crypto import constant_time_compare
 from django.middleware.csrf import get_token
-from django.db import OperationalError
+from django.db import OperationalError, transaction
 from django.http import Http404, HttpResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
@@ -273,6 +273,48 @@ def project_detail(request, project_id):
             "results": results,
         }
     )
+
+
+@api_view(["POST"])
+def update_experiment_settings(request, project_id):
+    auth_response = require_authenticated(request)
+    if auth_response:
+        return auth_response
+    try:
+        with transaction.atomic():
+            project = get_project(request, project_id)
+            project = Project.objects.select_for_update().get(pk=project.pk)
+            serializer = ProjectSerializer(data=request.data, context={"request": request})
+            if not serializer.is_valid():
+                return api_error(format_validation_errors(serializer.errors))
+            data = dict(serializer.validated_data)
+            factors = sorted(data.pop("factors"), key=lambda item: item["idx"])
+            fields = ("idx", "factor_type", "name_kr", "name_en", "unit", "low", "high", "levels")
+            previous = [{key: getattr(factor, key) for key in fields} for factor in project.factors.order_by("idx")]
+            updated = [{key: factor.get(key, getattr(Factor(), key)) for key in fields} for factor in factors]
+            regenerate = previous != updated or project.include_center_points != data.get("include_center_points", False)
+            if regenerate and request.data.get("confirm_reset") is not True:
+                return api_error("조건을 변경하면 실험표와 측정 결과가 초기화됩니다.", status_code=409)
+            if not regenerate:
+                from .response_limits import response_limits
+                low, high = response_limits(data.get("response_name", project.response_name))
+                for run in project.design_runs.select_related("result"):
+                    if hasattr(run, "result") and ((low is not None and run.result.response < low) or (high is not None and run.result.response > high)):
+                        return api_error("기존 측정 결과가 변경할 측정 항목의 허용 범위를 벗어납니다.")
+            for key, value in data.items():
+                setattr(project, key, value)
+            project.save()
+            if regenerate:
+                project.design_runs.all().delete()
+                project.factors.all().delete()
+                for factor in factors:
+                    Factor.objects.create(project=project, **factor)
+                create_fractional_factorial_design(project, include_center_points=project.include_center_points)
+    except Http404 as exc:
+        return api_error(str(exc), status_code=404)
+    except ValueError as exc:
+        return api_error(str(exc))
+    return api_success({"project_id": project.id, "regenerated": regenerate})
 
 
 @api_view(["POST"])
