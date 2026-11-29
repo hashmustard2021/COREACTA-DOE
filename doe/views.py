@@ -17,6 +17,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .models import AnalyticsEvent, Factor, Feedback, Project, VisitorSession
+from .response_limits import response_label
 from .google_oauth import (
     GoogleOAuthError,
     authorization_url,
@@ -346,7 +347,7 @@ def create_or_update_result(request, project_id):
     except Http404 as exc:
         return api_error(str(exc), status_code=status.HTTP_404_NOT_FOUND)
 
-    serializer = ResultUpsertSerializer(data=request.data)
+    serializer = ResultUpsertSerializer(data=request.data, context={"project": project})
     if not serializer.is_valid():
         return api_error(format_validation_errors(serializer.errors))
 
@@ -433,7 +434,7 @@ def download_design_csv(request, project_id):
 
     buffer = StringIO(newline="")
     writer = csv.writer(buffer)
-    writer.writerow(["Run", *[factor.display_name for factor in factors], "수율(Yield, %)"])
+    writer.writerow(["Run", *[factor.display_name for factor in factors], response_label(project.response_name)])
 
     for run in runs:
         row = [run.run_order]

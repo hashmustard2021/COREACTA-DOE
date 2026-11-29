@@ -247,14 +247,6 @@ class Result(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                check=models.Q(response__gte=0) & models.Q(response__lte=100),
-                name="result_response_between_0_and_100",
-            )
-        ]
-
     def __str__(self):
         return f"{self.design_run}: {self.response}"
 

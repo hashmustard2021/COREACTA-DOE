@@ -12,6 +12,43 @@ from .models import AnalyticsEvent, DesignRun, Factor, Feedback, Project, Result
 
 
 class HealthApiTests(APITestCase):
+class ResponseLimitTests(APITestCase):
+    def test_response_units_in_predictions_and_interpretation(self):
+        from .pdf import format_predicted_yield
+        from .response_limits import response_label
+        from .services import build_interpretation
+
+        for name, suffix in [("휘도", ""), ("점도", ""), ("Capacity", ""), ("Result", ""), ("수율", "%"), ("Yield (%)", "%")]:
+            with self.subTest(name=name):
+                self.assertEqual(format_predicted_yield(5819.7, name), f"5819.7{suffix}")
+                notes = build_interpretation(
+                    [], [], [{"conditions": {}, "predicted_yield": 5819.7}], True,
+                    response_name=name,
+                )
+                self.assertIn(f"예측 결과는 약 5819.7{suffix}입니다.", notes)
+                self.assertEqual(response_label(name).count("%"), len(suffix))
+
+    def test_measurement_limits(self):
+        from .serializers import ResultUpsertSerializer
+        from .response_limits import clamp_response
+
+        for name, value, valid in [
+            ("휘도", 1548, True), ("휘도", -1, False),
+            ("수율", 101, False), ("Yield", 100, True),
+            ("점도", 2000, True), ("용량", 1548, True),
+            ("온도", -20, True),
+        ]:
+            with self.subTest(name=name, value=value):
+                serializer = ResultUpsertSerializer(
+                    data={"run_order": 1, "response": value},
+                    context={"project": Project(response_name=name)},
+                )
+                self.assertEqual(serializer.is_valid(), valid)
+        self.assertEqual(clamp_response(1548, "휘도"), 1548)
+        self.assertEqual(clamp_response(1548, "수율"), 100)
+        self.assertEqual(clamp_response(-20, "온도"), -20)
+
+
     def test_health_api_is_public(self):
         response = self.client.get("/api/health/")
 
@@ -726,7 +763,7 @@ class SuzukiCouplingDoeApiTests(APITestCase):
             self.assertGreaterEqual(recommendation["predicted_yield"], 0)
             self.assertLessEqual(recommendation["predicted_yield"], 100)
             self.assertIn(
-                "예측 모델 기준 수율이 높게 예상됨",
+                "예측 모델 기준 측정 결과가 높게 예상됨",
                 recommendation["strategy"],
             )
             recommended_condition = tuple(

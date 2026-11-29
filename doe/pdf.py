@@ -1,6 +1,7 @@
 import os
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -11,6 +12,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .services import build_report
+from .response_limits import response_label, response_suffix
 
 
 FONT_NAME = "CoreactaKorean"
@@ -47,7 +49,7 @@ def build_project_report_pdf(project):
     story.append(Paragraph("Coreacta DOE Report", styles["Title"]))
     story.append(Paragraph(project.name, styles["Subtitle"]))
     story.append(Paragraph("감이 아니라 근거로 실험하세요.", styles["Body"]))
-    story.append(Paragraph("Response: 수율(Yield, %)", styles["Body"]))
+    story.append(Paragraph(f"Response: {escape(response_label(project.response_name))}", styles["Body"]))
     story.append(Spacer(1, 8))
 
     story.append(section_title("Factors", styles))
@@ -60,7 +62,7 @@ def build_project_report_pdf(project):
     story.append(Spacer(1, 8))
 
     story.append(section_title(f"{len(runs)}-run Design and Results", styles))
-    design_header = ["Run", *[factor.display_name for factor in factors], "수율(Yield, %)"]
+    design_header = ["Run", *[factor.display_name for factor in factors], response_label(project.response_name)]
     design_rows = []
     for run in runs:
         design_rows.append(
@@ -143,7 +145,7 @@ def build_project_report_pdf(project):
 
     story.append(section_title("Recommended Next Runs", styles))
     if report["recommendations"]:
-        recommendation_rows = [["Rank", "Strategy", "Predicted Yield", "Conditions"]]
+        recommendation_rows = [["Rank", "Strategy", "Predicted Result", "Conditions"]]
         for recommendation in report["recommendations"]:
             conditions = ", ".join(
                 format_condition(key, condition)
@@ -153,7 +155,7 @@ def build_project_report_pdf(project):
                 [
                     recommendation["rank"],
                     recommendation["strategy"],
-                    format_predicted_yield(recommendation.get("predicted_yield")),
+                    format_predicted_yield(recommendation.get("predicted_yield"), project.response_name),
                     conditions,
                 ]
             )
@@ -258,10 +260,10 @@ def format_number(value):
     return f"{float(value):.4g}"
 
 
-def format_predicted_yield(value):
+def format_predicted_yield(value, response_name="Yield"):
     if value is None:
         return ""
-    return f"{float(value):.1f}%"
+    return f"{float(value):.1f}{response_suffix(response_name)}"
 
 
 def format_condition(key, condition):

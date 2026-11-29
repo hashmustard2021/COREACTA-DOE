@@ -3,6 +3,7 @@ from decimal import Decimal
 from itertools import combinations, product
 
 from .models import DesignRun, Factor, Result, ResultHistory
+from .response_limits import clamp_response, response_suffix
 
 
 THREE_FACTOR_FRACTIONAL_LEVELS = [
@@ -153,6 +154,7 @@ def build_report(project):
         top_drivers=top_drivers,
         recommendations=recommendations,
         has_enough_data=len(valid_effects) >= 2,
+        response_name=project.response_name,
     )
 
     return {
@@ -421,7 +423,7 @@ def factor_direction_value(factor, direction):
     return direction
 
 
-def build_interpretation(effects, top_drivers, recommendations, has_enough_data):
+def build_interpretation(effects, top_drivers, recommendations, has_enough_data, response_name="Yield"):
     if not has_enough_data:
         return [
             "현재 데이터는 조건별 영향(Main effect)을 안정적으로 해석하기에 아직 부족합니다.",
@@ -434,7 +436,7 @@ def build_interpretation(effects, top_drivers, recommendations, has_enough_data)
         top1 = top_drivers[0]
         notes.append(
             f"현재 데이터에서는 {top1['display_name']}가 가장 큰 영향을 보이며, "
-            f"{direction_label_kr(top1['direction'])} 조건에서 수율이 유리하게 관찰됩니다."
+            f"{direction_label_kr(top1['direction'])} 조건에서 측정 결과가 유리하게 관찰됩니다."
         )
 
     if len(top_drivers) >= 2:
@@ -461,7 +463,7 @@ def build_interpretation(effects, top_drivers, recommendations, has_enough_data)
         notes.append("후속 실험에서는 아래 조건을 우선 검토할 수 있습니다.")
         notes.extend(condition_lines)
         if predicted_yield is not None:
-            notes.append(f"예측 결과는 약 {predicted_yield:.1f}%입니다.")
+            notes.append(f"예측 결과는 약 {predicted_yield:.1f}{response_suffix(response_name)}입니다.")
 
     notes.append("이 해석은 현재 입력된 실험 설계(DOE) 결과를 바탕으로 규칙 기반(rule-based)으로 정리한 요약이며, 추가 검증이 필요합니다.")
     return notes
@@ -592,9 +594,9 @@ def recommend_model_based_next_runs(project, factors):
         recommendations.append(
             {
                 "rank": rank,
-                "strategy": "예측 모델 기준 수율이 높게 예상됨",
+                "strategy": "예측 모델 기준 측정 결과가 높게 예상됨",
                 "conditions": conditions,
-                "predicted_yield": round(clamp_yield(predicted), 2),
+                "predicted_yield": round(clamp_response(predicted, project.response_name), 2),
             }
         )
 
@@ -805,10 +807,6 @@ def serialize_factor_value(value):
     return str(value)
 
 
-def clamp_yield(value):
-    return min(max(float(value), 0.0), 100.0)
-
-
 def recommendation_strategy(rank, top1, top2):
     if rank == 1:
         return f"Top drivers {top1['factor_key']}, {top2['factor_key']}의 유리한 방향 조합"
@@ -872,7 +870,7 @@ def build_response_surface(project, x_factor_name, y_factor_name, grid_size=11):
                 + y_coef * y_coded
                 + xy_coef * x_coded * y_coded
             )
-            row.append(round(clamp_yield(predicted), 4))
+            row.append(round(clamp_response(predicted, project.response_name), 4))
         z_matrix.append(row)
 
     return {

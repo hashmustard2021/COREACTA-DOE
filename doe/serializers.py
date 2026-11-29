@@ -193,8 +193,17 @@ class ResultUpsertSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True)
 
     def validate_response(self, value):
-        if value < 0 or value > 100:
+        from .response_limits import response_limits
+
+        project = self.context.get("project")
+        name = project.response_name if project else "Yield"
+        low, high = response_limits(name)
+        if low == 0 and high == 100 and (value < low or value > high):
             raise serializers.ValidationError("Yield response must be between 0 and 100.")
+        if low is not None and value < low:
+            raise serializers.ValidationError(f"{name}: minimum value is {low}.")
+        if high is not None and value > high:
+            raise serializers.ValidationError(f"{name}: maximum value is {high}.")
         return value
 
 

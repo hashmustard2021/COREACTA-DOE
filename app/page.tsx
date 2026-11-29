@@ -833,15 +833,19 @@ function updateCategoricalLevelValue(levels: string, levelIndex: 0 | 1, value: s
   return nextLevels.map((level) => level.trim()).join(", ");
 }
 
-function validateYieldInput(value: string) {
+function validateYieldInput(value: string, responseName: string) {
   const trimmed = value.trim();
   if (!trimmed) return "";
   const numericValue = Number(trimmed);
   if (!Number.isFinite(numericValue)) {
-    return "수율은 숫자로 입력해주세요. 예: 61.5";
+    return "측정 결과는 숫자로 입력해주세요. 예: 61.5";
   }
-  if (numericValue < 0 || numericValue > 100) {
+  const name = responseName.trim().toLowerCase();
+  if (["수율", "yield", "수율 (%)", "yield (%)"].includes(name) && (numericValue < 0 || numericValue > 100)) {
     return "수율은 0-100% 범위로 입력해주세요.";
+  }
+  if (["휘도", "luminance", "점도", "viscosity", "용량", "capacity"].includes(name) && numericValue < 0) {
+    return "이 측정 항목은 0 이상의 값으로 입력해주세요.";
   }
   return "";
 }
@@ -1210,6 +1214,8 @@ export default function Home() {
   const [projectName, setProjectName] = useState("New experiment");
   const [projectSlogan, setProjectSlogan] = useState("감이 아니라 근거로 실험하세요.");
   const [responseName, setResponseName] = useState("Result");
+  const responseSuffix = ["수율", "yield", "수율 (%)", "yield (%)"].includes(responseName.trim().toLowerCase()) ? "%" : "";
+  const responseAxisLabel = `${responseName || "측정 결과"}${responseSuffix && !responseName.includes("%") ? " (%)" : ""}`;
   const [projectGoal, setProjectGoal] = useState<"maximize" | "minimize">("maximize");
   const [factors, setFactors] = useState<FactorInput[]>(defaultFactors);
   const [isIntroComplete, setIsIntroComplete] = useState(false);
@@ -1998,14 +2004,14 @@ export default function Home() {
     }));
     setYieldErrors((current) => ({
       ...current,
-      [runOrder]: validateYieldInput(value),
+      [runOrder]: validateYieldInput(value, responseName),
     }));
   }
 
   function validateAllYields() {
     const nextErrors: YieldErrors = {};
     for (const run of designRuns) {
-      const message = validateYieldInput(yields[run.run_order] ?? "");
+      const message = validateYieldInput(yields[run.run_order] ?? "", responseName);
       if (message) {
         nextErrors[run.run_order] = message;
       }
@@ -2279,7 +2285,7 @@ export default function Home() {
     if (!project) return;
     const nextYieldErrors = validateAllYields();
     if (Object.keys(nextYieldErrors).length > 0) {
-      setErrorText("수율 입력값을 확인해주세요. 표시된 위치의 안내에 맞게 수정하면 됩니다.");
+      setErrorText("측정 결과 입력값을 확인해주세요. 표시된 위치의 안내에 맞게 수정하면 됩니다.");
       setStatusText("");
       return;
     }
@@ -2291,7 +2297,7 @@ export default function Home() {
     try {
       const filledRuns = designRuns.filter((run) => yields[run.run_order]?.trim());
       if (filledRuns.length === 0) {
-        throw new Error("Enter at least one yield value.");
+        throw new Error("측정 결과를 하나 이상 입력해주세요.");
       }
 
       for (const run of filledRuns) {
@@ -3633,8 +3639,8 @@ export default function Home() {
               <p>{report.curvature.message}</p>
               {report.curvature.available && (
                 <div className="stats-grid">
-                  <span>기본 실험 평균 (Factorial mean): {report.curvature.factorial_mean?.toFixed(2)}%</span>
-                  <span>중간값 평균 (Center mean): {report.curvature.center_mean?.toFixed(2)}%</span>
+                  <span>기본 실험 평균 (Factorial mean): {report.curvature.factorial_mean?.toFixed(2)}{responseSuffix}</span>
+                  <span>중간값 평균 (Center mean): {report.curvature.center_mean?.toFixed(2)}{responseSuffix}</span>
                   <span>휘어짐 효과 (Curvature effect): {report.curvature.effect?.toFixed(2)}</span>
                   <span>{report.curvature.has_curvature ? "휘어짐 가능성 있음" : "뚜렷한 휘어짐 없음"}</span>
                 </div>
@@ -3698,7 +3704,7 @@ export default function Home() {
                       {recommendation.predicted_yield !== undefined &&
                         recommendation.predicted_yield !== null && (
                           <p className="prediction">
-                            예상 결과: {Number(recommendation.predicted_yield).toFixed(1)}%
+                            예상 결과: {Number(recommendation.predicted_yield).toFixed(1)}{responseSuffix}
                           </p>
                         )}
                       <div className="condition-grid">
@@ -3726,7 +3732,7 @@ export default function Home() {
               <h2 className="heading-with-help">
                 조건별 영향 분석 (Main Effect)
                 <HelpTip label="조건별 영향 분석 (Main Effect) 설명">
-                  각 조건을 낮은 값에서 높은 값으로 바꿨을 때 수율이 평균적으로 얼마나 달라졌는지 보여줍니다. 막대가 클수록 영향이 큰 조건입니다.
+                  각 조건을 낮은 값에서 높은 값으로 바꿨을 때 측정 결과가 평균적으로 얼마나 달라졌는지 보여줍니다. 막대가 클수록 영향이 큰 조건입니다.
                 </HelpTip>
               </h2>
             </div>
@@ -3835,7 +3841,7 @@ export default function Home() {
               <h2 className="heading-with-help">
                 결과 추이
                 <HelpTip label="결과 추이 설명">
-                  Run 번호별 입력한 수율을 선으로 연결한 그래프입니다. 특정 실험에서 결과가 튀는지, 전체 흐름이 어떤지 빠르게 확인합니다.
+                  Run 번호별 입력한 측정 결과를 선으로 연결한 그래프입니다. 특정 실험에서 결과가 튀는지, 전체 흐름이 어떤지 빠르게 확인합니다.
                 </HelpTip>
               </h2>
             </div>
@@ -3859,10 +3865,10 @@ export default function Home() {
                     tickLine={false}
                     axisLine={false}
                     tick={{ fill: "#667586", fontSize: 12 }}
-                    label={{ value: "Yield (%)", angle: -90, position: "insideLeft" }}
+                    label={{ value: responseAxisLabel, angle: -90, position: "insideLeft" }}
                   />
                   <Tooltip
-                    formatter={(value) => [`${Number(value).toFixed(2)}%`, "Yield"]}
+                    formatter={(value) => [`${Number(value).toFixed(2)}${responseSuffix}`, responseName || "측정 결과"]}
                     labelFormatter={(label) => `Run ${label}`}
                   />
                   <Line
@@ -3886,7 +3892,7 @@ export default function Home() {
               <h2 className="heading-with-help">
                 조건 조합별 예측 (Contour Plot)
                 <HelpTip label="조건 조합별 예측 (Contour Plot) 설명">
-                  두 조건을 동시에 바꿨을 때 예상 수율이 어떻게 달라지는지 색으로 보여주는 지도입니다. 진한 영역은 더 높은 수율이 예상되는 조건입니다.
+                  두 조건을 동시에 바꿨을 때 예상 측정 결과가 어떻게 달라지는지 색으로 보여주는 지도입니다. 진한 영역은 더 높은 결과가 예상되는 조건입니다.
                 </HelpTip>
               </h2>
             </div>
@@ -3957,7 +3963,7 @@ export default function Home() {
                       style={{
                         background: heatColor(value, surfaceScale.min, surfaceScale.max),
                       }}
-                      title={`${surfaceData.x_factor}: ${surfaceData.x_values[columnIndex].toFixed(2)}, ${surfaceData.y_factor}: ${surfaceData.y_values[surfaceData.y_values.length - 1 - rowIndex].toFixed(2)}, predicted yield: ${value.toFixed(2)}`}
+                      title={`${surfaceData.x_factor}: ${surfaceData.x_values[columnIndex].toFixed(2)}, ${surfaceData.y_factor}: ${surfaceData.y_values[surfaceData.y_values.length - 1 - rowIndex].toFixed(2)}, 예상 결과: ${value.toFixed(2)}${responseSuffix}`}
                     />
                   )),
                 )}
