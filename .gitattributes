@@ -1,0 +1,2 @@
+ALPDF_OCR_Plugin30.exe filter=lfs diff=lfs merge=lfs -text
+ALPDF_OCR_Plugin40.exe filter=lfs diff=lfs merge=lfs -text

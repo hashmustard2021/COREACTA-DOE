@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -19,7 +21,12 @@ def google_login_enabled():
     return bool(settings.GOOGLE_OAUTH_CLIENT_ID and settings.GOOGLE_OAUTH_CLIENT_SECRET)
 
 
-def authorization_url(state, nonce):
+def create_code_challenge(code_verifier):
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def authorization_url(state, nonce, code_challenge):
     query = urlencode(
         {
             "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
@@ -28,13 +35,15 @@ def authorization_url(state, nonce):
             "scope": "openid email profile",
             "state": state,
             "nonce": nonce,
+            "code_challenge": code_challenge,
+            "code_challenge_method": "S256",
             "prompt": "select_account",
         }
     )
     return f"https://accounts.google.com/o/oauth2/v2/auth?{query}"
 
 
-def exchange_code(code):
+def exchange_code(code, code_verifier):
     payload = urlencode(
         {
             "code": code,
@@ -42,6 +51,7 @@ def exchange_code(code):
             "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
             "redirect_uri": settings.GOOGLE_OAUTH_REDIRECT_URI,
             "grant_type": "authorization_code",
+            "code_verifier": code_verifier,
         }
     ).encode("utf-8")
     request = Request(

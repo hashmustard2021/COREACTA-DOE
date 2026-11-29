@@ -21,6 +21,7 @@ from .response_limits import response_label
 from .google_oauth import (
     GoogleOAuthError,
     authorization_url,
+    create_code_challenge,
     exchange_code,
     google_login_enabled,
     verify_identity_token,
@@ -92,9 +93,11 @@ def google_login(request):
 
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
+    code_verifier = secrets.token_urlsafe(64)
     request.session["google_oauth_state"] = state
     request.session["google_oauth_nonce"] = nonce
-    return redirect(authorization_url(state, nonce))
+    request.session["google_oauth_code_verifier"] = code_verifier
+    return redirect(authorization_url(state, nonce, create_code_challenge(code_verifier)))
 
 
 @api_view(["GET"])
@@ -106,12 +109,13 @@ def google_callback(request):
     state = request.GET.get("state", "")
     expected_state = request.session.pop("google_oauth_state", "")
     nonce = request.session.pop("google_oauth_nonce", "")
+    code_verifier = request.session.pop("google_oauth_code_verifier", "")
     code = request.GET.get("code", "")
-    if not code or not expected_state or not constant_time_compare(state, expected_state):
+    if not code or not code_verifier or not expected_state or not constant_time_compare(state, expected_state):
         return redirect(google_redirect_url("Google 로그인 요청을 확인할 수 없어요. 다시 시도해 주세요."))
 
     try:
-        identity = verify_identity_token(exchange_code(code), nonce)
+        identity = verify_identity_token(exchange_code(code, code_verifier), nonce)
     except GoogleOAuthError as error:
         security_logger.warning("google_login_failed reason=%s", error)
         return redirect(google_redirect_url("Google 로그인을 완료하지 못했어요. 다시 시도해 주세요."))

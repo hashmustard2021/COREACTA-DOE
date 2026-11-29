@@ -1,6 +1,7 @@
 import base64
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -11,7 +12,6 @@ from rest_framework.test import APIClient, APITestCase
 from .models import AnalyticsEvent, DesignRun, Factor, Feedback, Project, Result, ResultHistory, VisitorSession
 
 
-class HealthApiTests(APITestCase):
 class ResponseLimitTests(APITestCase):
     def test_response_units_in_predictions_and_interpretation(self):
         from .pdf import format_predicted_yield
@@ -49,6 +49,7 @@ class ResponseLimitTests(APITestCase):
         self.assertEqual(clamp_response(-20, "온도"), -20)
 
 
+class HealthApiTests(APITestCase):
     def test_health_api_is_public(self):
         response = self.client.get("/api/health/")
 
@@ -84,11 +85,16 @@ class GoogleAuthenticationApiTests(APITestCase):
 
         login_start = self.client.get("/api/auth/google/login/")
         state = self.client.session["google_oauth_state"]
+        code_verifier = self.client.session["google_oauth_code_verifier"]
         callback = self.client.get(f"/api/auth/google/callback/?code=code-1&state={state}")
         me = self.client.get("/api/auth/me/")
 
         self.assertEqual(login_start.status_code, status.HTTP_302_FOUND)
         self.assertIn("accounts.google.com", login_start["Location"])
+        authorization_query = parse_qs(urlparse(login_start["Location"]).query)
+        self.assertEqual(authorization_query["code_challenge_method"], ["S256"])
+        self.assertTrue(authorization_query["code_challenge"][0])
+        exchange_code.assert_called_once_with("code-1", code_verifier)
         self.assertEqual(callback.status_code, status.HTTP_302_FOUND)
         self.assertEqual(callback["Location"], "http://localhost:3000/")
         self.assertEqual(me.data["data"]["email"], "researcher@example.com")
