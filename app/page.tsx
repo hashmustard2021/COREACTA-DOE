@@ -70,14 +70,14 @@ const FACTOR_KEYS = "ABCD";
 function buildGuidedWizardSteps(factorCount: number) {
   const conditionSteps = Array.from({ length: factorCount }, (_, index) => `조건 ${index + 1}`);
   const valueSteps = Array.from({ length: factorCount }, (_, index) => `조건 ${index + 1} 값`);
-  return [...conditionSteps, ...valueSteps, "측정 결과", "목표", "프로젝트명", "실험표 생성"];
+  return ["조건 개수", ...conditionSteps, ...valueSteps, "측정 결과", "목표", "프로젝트명", "실험표 생성"];
 }
 
 function getWizardPhaseIndex(step: number, factorCount: number) {
-  const resultNameStep = factorCount * 2;
+  const resultNameStep = factorCount * 2 + 1;
   const summaryStep = resultNameStep + 3;
 
-  if (step < factorCount) return 0;
+  if (step <= factorCount) return 0;
   if (step < resultNameStep) return 1;
   if (step < summaryStep) return 2;
   return 3;
@@ -1317,7 +1317,7 @@ export default function Home() {
   const factorCount = factors.length;
   const guidedWizardSteps = useMemo(() => buildGuidedWizardSteps(factorCount), [factorCount]);
   const wizardLastStep = guidedWizardSteps.length - 1;
-  const resultNameStep = factorCount * 2;
+  const resultNameStep = factorCount * 2 + 1;
   const goalStep = resultNameStep + 1;
   const projectNameStep = resultNameStep + 2;
   const summaryStep = resultNameStep + 3;
@@ -1550,9 +1550,9 @@ export default function Home() {
   const showTour = currentUser && isIntroComplete && !isTourDismissed && activeTourStep;
   const introSteps = ["소개", "목표", "조건", "분석", "시작"];
   const wizardPhaseIndex = getWizardPhaseIndex(wizardStep, factorCount);
-  const conditionStepIndex = wizardStep >= 0 && wizardStep < factorCount ? wizardStep : null;
+  const conditionStepIndex = wizardStep >= 1 && wizardStep <= factorCount ? wizardStep - 1 : null;
   const valueStepIndex =
-    wizardStep >= factorCount && wizardStep < resultNameStep ? wizardStep - factorCount : null;
+    wizardStep > factorCount && wizardStep < resultNameStep ? wizardStep - factorCount - 1 : null;
   const activeConditionIndex = conditionStepIndex ?? valueStepIndex ?? 0;
   const activeFactor = factors[activeConditionIndex] ?? factors[0];
   const activeFactorErrors = activeFactor ? factorErrors[activeFactor.idx] ?? {} : {};
@@ -1949,7 +1949,7 @@ export default function Home() {
       setStatusText("");
       return;
     }
-    goToWizardStep(index + 1);
+    goToWizardStep(index + 2);
   }
 
   function proceedFromConditionValue(index: number) {
@@ -1965,7 +1965,7 @@ export default function Home() {
       setStatusText("");
       return;
     }
-    goToWizardStep(factorCount + index + 1);
+    goToWizardStep(factorCount + index + 2);
   }
 
   function proceedFromResultSettings() {
@@ -2959,6 +2959,7 @@ export default function Home() {
           <div className="wizard-step-copy">
             <span>{wizardStep + 1} / {guidedWizardSteps.length}</span>
             <h2>
+              {wizardStep === 0 && "몇 개의 조건을 바꿔볼까요?"}
               {conditionStepIndex !== null && `바꿔볼 조건 ${conditionStepIndex + 1}을 정해주세요`}
               {valueStepIndex !== null && `${activeFactor.name_kr || `조건 ${valueStepIndex + 1}`}의 값을 입력해주세요`}
               {wizardStep === resultNameStep && "무엇을 비교할까요?"}
@@ -2967,6 +2968,7 @@ export default function Home() {
               {wizardStep === summaryStep && "실험표를 생성할 준비가 되었습니다"}
             </h2>
             <p>
+              {wizardStep === 0 && "실험에서 바꿔볼 조건의 개수를 정해주세요."}
               {conditionStepIndex !== null && "결과에 영향을 줄 것 같은 조건을 하나만 확인하세요. 잘 모르겠다면 기본값 그대로 다음으로 넘어가도 됩니다."}
               {valueStepIndex !== null && "이 조건에서 비교할 두 끝값을 입력합니다. 선택형 조건은 후보 2개만 적으면 됩니다."}
               {wizardStep === resultNameStep && "실험 후 매번 기록할 측정 결과 이름을 하나 입력합니다."}
@@ -3008,6 +3010,19 @@ export default function Home() {
               />
             )}
 
+            {wizardStep === 0 && (
+              <section className="factor-fields single-factor-fields">
+                <label className="factor-cell factor-count-cell">
+                  <span>조건 개수</span>
+                  <select value={factorCount} onChange={(event) => updateFactorCount(Number(event.target.value))}>
+                    {[1, 2, 3, 4].map((count) => (
+                      <option key={count} value={count}>조건 {count}개</option>
+                    ))}
+                  </select>
+                </label>
+              </section>
+            )}
+
             {conditionStepIndex !== null && (
               <article className="factor-row focus-factor-card">
                 <div className="factor-row-heading">
@@ -3015,19 +3030,6 @@ export default function Home() {
                   <span>{activeFactor.factor_type === "continuous" ? "숫자 범위형" : "선택형"}</span>
                 </div>
                 <div className="factor-fields single-factor-fields">
-                  {conditionStepIndex === 0 && (
-                    <label className="factor-cell factor-count-cell">
-                      <span>조건 수</span>
-                      <select value={factorCount} onChange={(event) => updateFactorCount(Number(event.target.value))}>
-                        {[1, 2, 3, 4].map((count) => (
-                          <option key={count} value={count}>
-                            조건 {count}개
-                          </option>
-                        ))}
-                      </select>
-                      <small>선택한 수만큼 조건과 값을 하나씩 입력합니다.</small>
-                    </label>
-                  )}
                   <label className="factor-cell">
                     <span>조건 유형</span>
                     <div className="factor-select-with-help">
@@ -3221,6 +3223,7 @@ export default function Home() {
             첫 화면으로 이동
           </button>
           <button className="secondary-button" type="button" onClick={() => goToWizardStep(wizardStep - 1)} disabled={wizardStep === 0 || isBusy}>이전</button>
+          {wizardStep === 0 && <button type="button" disabled={isBusy} onClick={() => goToWizardStep(1)}>조건 설정하기</button>}
           {conditionStepIndex !== null && (
             <button className="tour-target" type="button" onClick={() => proceedFromConditionDetail(conditionStepIndex)}>
               {conditionStepIndex === factorCount - 1 ? "조건 값 입력하기" : "다음 조건"}
