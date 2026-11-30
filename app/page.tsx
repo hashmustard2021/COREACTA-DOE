@@ -2603,6 +2603,29 @@ export default function Home() {
     }
   }
 
+  const savedExperimentDropdown = (
+    <select
+      className="saved-experiment-select"
+      aria-label="저장된 실험 열기"
+      value=""
+      disabled={isBusy || projectList.length === 0}
+      onChange={(event) => {
+        const projectId = Number(event.target.value);
+        if (projectId) {
+          setIsEditingSettings(false);
+          void handleLoadProject(projectId);
+        }
+      }}
+    >
+      <option value="">{projectList.length ? "저장된 실험 열기" : "저장된 실험 없음"}</option>
+      {projectList.map((item) => (
+        <option key={item.project_id} value={item.project_id}>
+          {item.name} · 조건 {item.factor_count}개 · 결과 {item.result_count}/{item.run_budget} · #{item.project_id}
+        </option>
+      ))}
+    </select>
+  );
+
   return (
     <main className="app-shell">
       {(!currentUser || isIntroComplete) && (
@@ -2624,6 +2647,7 @@ export default function Home() {
             <>
               <span>로그인 사용자</span>
               <strong>{currentUser.username}</strong>
+              {savedExperimentDropdown}
               <button
                 className="secondary-button"
                 type="button"
@@ -2715,6 +2739,7 @@ export default function Home() {
         <section className="welcome-screen">
           <div className="welcome-account" aria-label="로그인 정보">
             <span>{currentUser.username}</span>
+            {savedExperimentDropdown}
             <button
               className="welcome-logout"
               type="button"
@@ -2894,25 +2919,6 @@ export default function Home() {
               </div>
             )}
 
-            {(introStep === 1 || introStep === 4) && projectList.length > 0 && (
-              <div className="recent-projects">
-                <span>저장한 실험 열기</span>
-                {projectList.slice(0, 3).map((item) => (
-                  <button
-                    className="recent-project-button"
-                    key={item.project_id}
-                    type="button"
-                    onClick={() => void handleLoadProject(item.project_id)}
-                    disabled={isBusy}
-                  >
-                    <strong>{item.name}</strong>
-                    <small>
-                      조건 {item.factor_count}개 · 결과 {item.result_count}/{item.run_budget}
-                    </small>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </section>
       )}

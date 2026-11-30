@@ -436,6 +436,37 @@ select:focus {
   gap: 10px;
   color: var(--muted);
   font-size: 12px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.saved-experiment-select {
+  width: 210px;
+  max-width: 100%;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background-color: var(--surface);
+  color: var(--text);
+  padding: 5px 28px 5px 9px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  .saved-experiment-select {
+    width: 170px;
+  }
+
+  .welcome-account > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .welcome-content {
+    padding-top: 112px;
+  }
 }
 
 .welcome-logout {
