@@ -952,27 +952,6 @@ select:focus {
   line-height: 1.55;
 }
 
-.onboarding-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.onboarding-footer span {
-  color: var(--accent-strong);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.onboarding-footer button {
-  min-height: 32px;
-  border: 1px solid rgba(15, 118, 110, 0.22);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  padding: 0 13px;
-}
-
 .type-help-backdrop {
   position: fixed;
   inset: 0;

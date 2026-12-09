@@ -1169,18 +1169,12 @@ function HelpTip({ label, children }: { label: string; children: string }) {
 }
 
 function OnboardingCard({
-  step,
-  total,
   title,
   body,
-  onNext,
   onClose,
 }: {
-  step: number;
-  total: number;
   title: ReactNode;
   body: string;
-  onNext: () => void;
   onClose: () => void;
 }) {
   return (
@@ -1195,12 +1189,6 @@ function OnboardingCard({
       </button>
       <strong>{title}</strong>
       <p>{body}</p>
-      <div className="onboarding-footer">
-        <span>{step}/{total}</span>
-        <button type="button" onClick={onNext}>
-          {step === total ? "완료" : "다음"}
-        </button>
-      </div>
     </div>
   );
 }
@@ -1243,7 +1231,6 @@ export default function Home() {
     useState<Record<number, FactorPresetId>>(initialFactorPresetSelections);
   const [manualEnglishNameEdits, setManualEnglishNameEdits] = useState<Record<number, boolean>>({});
   const [isBusy, setIsBusy] = useState(false);
-  const [tourStep, setTourStep] = useState(0);
   const [isTourDismissed, setIsTourDismissed] = useState(false);
   const [factorTypeHelp, setFactorTypeHelp] = useState<FactorInput["factor_type"] | null>(null);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
@@ -1293,7 +1280,6 @@ export default function Home() {
       setProjectList([]);
       setSurfaceData(null);
       setSurfaceMessage("예측 그래프 갱신를 눌러 contour plot을 생성하세요.");
-      setTourStep(0);
       setIsHistoryPanelOpen(false);
       setIsFeedbackOpen(false);
       setFeedbackMessage("");
@@ -1490,7 +1476,28 @@ export default function Home() {
     };
   }, [project, designRuns.length, completedResultCount, report]);
 
-  const tourSteps = project
+  const isWizardGuidance = isIntroComplete && (!project || isEditingSettings);
+  const tourSteps = isWizardGuidance
+    ? [
+        { title: "바꿔볼 조건의 개수를 정하세요", body: "조건을 1개부터 4개까지 선택하세요." },
+        ...factors.map((factor, index) => ({
+          title: `조건 ${index + 1}의 이름과 유형을 정하세요`,
+          body: "숫자로 범위를 정할 조건인지, 두 후보를 비교할 조건인지 선택하고 조건 이름을 확인하세요.",
+        })),
+        ...factors.map((factor, index) => ({
+          title: `조건 ${index + 1}의 비교 값을 정하세요`,
+          body: factor.factor_type === "continuous"
+            ? "단위와 낮은 값·높은 값을 입력하세요. 낮은 값은 높은 값보다 작아야 합니다."
+            : "비교할 후보를 서로 다른 이름으로 두 개 입력하세요.",
+        })),
+        { title: "실험 후 기록할 측정 항목을 정하세요", body: "수율, 휘도, 점도처럼 각 실험에서 기록할 결과 이름을 입력하세요." },
+        { title: "좋은 결과의 방향을 정하세요", body: "측정값이 클수록 좋은지, 작을수록 좋은지 선택하세요." },
+        { title: "실험을 구분할 이름을 정하세요", body: "저장된 실험 목록에서 찾을 수 있도록 프로젝트 이름을 입력하세요." },
+        { title: isEditingSettings ? "변경할 설정을 확인하세요" : "실험 설정을 최종 확인하세요", body: isEditingSettings
+          ? "설정 변경을 저장하세요. 조건이나 중간값 실험 설정이 바뀌면 기존 실험표와 측정 결과를 초기화할지 확인합니다."
+          : "조건과 측정 항목, 목표를 확인하고 중간값 실험 포함 여부를 선택한 뒤 실험표를 생성하세요." },
+      ]
+    : project
     ? [
         {
           title: (
@@ -1506,11 +1513,11 @@ export default function Home() {
         },
         {
           title: "결과값을 입력하고 저장하세요",
-          body: "각 Run에서 얻은 측정 결과를 넣고 결과 저장을 누르면 분석 준비가 끝납니다.",
+          body: "각 Run에서 얻은 측정값을 입력하고 결과를 저장하세요. 입력한 결과를 바탕으로 분석이 갱신됩니다.",
         },
         {
           title: "분석 보기로 다음 조건을 확인하세요",
-          body: "중요한 조건, 다음 실험 추천, Pareto와 contour plot을 Report에서 확인합니다.",
+          body: "분석 보기에서 조건별 영향과 다음 실험 추천을 확인하세요. 결과가 부족하면 측정값을 더 입력하고 저장하세요.",
         },
       ]
     : isIntroComplete
@@ -1546,7 +1553,7 @@ export default function Home() {
             body: "조건 하나, 값 하나씩 따라가면 실험표와 분석까지 이어집니다.",
           },
         ];
-  const activeTourStep = tourSteps[Math.min(tourStep, tourSteps.length - 1)];
+  const activeTourStep = tourSteps[Math.min(isWizardGuidance ? wizardStep : activeWorkspaceStep, tourSteps.length - 1)];
   const showTour = currentUser && isIntroComplete && !isTourDismissed && activeTourStep;
   const introSteps = ["소개", "목표", "조건", "분석", "시작"];
   const wizardPhaseIndex = getWizardPhaseIndex(wizardStep, factorCount);
@@ -1920,7 +1927,6 @@ export default function Home() {
     );
     setWizardStep((current) => {
       const clampedStep = Math.min(current, buildGuidedWizardSteps(clampedCount).length - 1);
-      setTourStep(getWizardPhaseIndex(clampedStep, clampedCount));
       return clampedStep;
     });
     setSurfaceData(null);
@@ -1933,7 +1939,6 @@ export default function Home() {
     setStatusText("");
     const clampedStep = Math.max(0, Math.min(nextStep, wizardLastStep));
     setWizardStep(clampedStep);
-    setTourStep(getWizardPhaseIndex(clampedStep, factorCount));
   }
 
   function proceedFromConditionDetail(index: number) {
@@ -2101,7 +2106,6 @@ export default function Home() {
       setIsIntroComplete(true);
       setIsSetupStarted(true);
       setWizardStep(3);
-      setTourStep(0);
       setYields({});
       setYieldErrors({});
       setResultHistory([]);
@@ -2196,7 +2200,6 @@ export default function Home() {
     setExpandedHistoryRuns({});
     setSurfaceData(null);
     setSurfaceMessage("예측 그래프 갱신를 눌러 contour plot을 생성하세요.");
-    setTourStep(0);
     setIsHistoryPanelOpen(false);
     setErrorText("");
     setStatusText("");
@@ -2216,7 +2219,6 @@ export default function Home() {
     setIsIntroComplete(true);
     setIsSetupStarted(true);
     setWizardStep(0);
-    setTourStep(0);
     setStatusText("");
     setErrorText("");
   }
@@ -2524,7 +2526,6 @@ export default function Home() {
       setReport(await apiRequest<Report>(`/api/projects/${projectId}/report/`));
       setResultHistory(await loadResultHistory(projectId));
       setExpandedHistoryRuns({});
-      setTourStep(0);
       setSurfaceData(null);
       setSurfaceMessage(
         Object.keys(restoredYields).length > 0
@@ -2995,17 +2996,8 @@ export default function Home() {
           <div className="single-input-panel">
             {showTour && (
               <OnboardingCard
-                step={Math.min(tourStep, tourSteps.length - 1) + 1}
-                total={tourSteps.length}
                 title={activeTourStep.title}
                 body={activeTourStep.body}
-                onNext={() => {
-                  if (tourStep >= tourSteps.length - 1) {
-                    setIsTourDismissed(true);
-                    return;
-                  }
-                  setTourStep((current) => current + 1);
-                }}
                 onClose={() => setIsTourDismissed(true)}
               />
             )}
@@ -3304,17 +3296,8 @@ export default function Home() {
         </div>
         {showTour && (
           <OnboardingCard
-            step={Math.min(tourStep, tourSteps.length - 1) + 1}
-            total={tourSteps.length}
             title={activeTourStep.title}
             body={activeTourStep.body}
-            onNext={() => {
-              if (tourStep >= tourSteps.length - 1) {
-                setIsTourDismissed(true);
-                return;
-              }
-              setTourStep((current) => current + 1);
-            }}
             onClose={() => setIsTourDismissed(true)}
           />
         )}
