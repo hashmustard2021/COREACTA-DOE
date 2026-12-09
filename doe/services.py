@@ -408,7 +408,7 @@ def factor_direction_label(factor, direction):
         return "No clear preferred level."
     preferred = levels[1] if direction == "HIGH" else levels[0]
     baseline = levels[0] if direction == "HIGH" else levels[1]
-    return f"{preferred}이 {baseline}보다 유리"
+    return f"{preferred} 선택 시 {baseline} 대비 유리"
 
 
 def factor_direction_value(factor, direction):
@@ -435,7 +435,7 @@ def build_interpretation(effects, top_drivers, recommendations, has_enough_data,
     if top_drivers:
         top1 = top_drivers[0]
         notes.append(
-            f"현재 데이터에서는 {top1['display_name']}가 가장 큰 영향을 보이며, "
+            f"현재 데이터에서는 {top1['display_name']} 조건이 가장 큰 영향을 보이며, "
             f"{direction_label_kr(top1['direction'])} 조건에서 측정 결과가 유리하게 관찰됩니다."
         )
 

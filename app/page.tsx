@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { koreanParticle } from "@/lib/korean";
+
 import {
   Fragment,
   FormEvent,
@@ -1128,7 +1130,7 @@ function recommendationReason(
 
   const changedConditions = changedRecommendationConditions(recommendation, previousRecommendation);
   if (changedConditions.length > 0) {
-    return `${changedConditions.join(", ")}를 다르게 두고 결과가 비슷한지 확인할 수 있어요.`;
+    return `${changedConditions.join(", ")} 조건을 다르게 두고 결과가 비슷한지 확인할 수 있어요.`;
   }
 
   return "앞선 추천과 가까운 조건으로 재현성을 확인할 수 있어요.";
@@ -2961,7 +2963,7 @@ export default function Home() {
             <span>{wizardStep + 1} / {guidedWizardSteps.length}</span>
             <h2>
               {wizardStep === 0 && "몇 개의 조건을 바꿔볼까요?"}
-              {conditionStepIndex !== null && `바꿔볼 조건 ${conditionStepIndex + 1}을 정해주세요`}
+              {conditionStepIndex !== null && `바꿔볼 조건 ${conditionStepIndex + 1}${koreanParticle(String(conditionStepIndex + 1), "을/를")} 정해주세요`}
               {valueStepIndex !== null && `${activeFactor.name_kr || `조건 ${valueStepIndex + 1}`}의 값을 입력해주세요`}
               {wizardStep === resultNameStep && "무엇을 비교할까요?"}
               {wizardStep === goalStep && "어떤 방향이 좋은 결과인가요?"}
